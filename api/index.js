@@ -23,13 +23,16 @@ app.post('/', async (req, res) => {
       });
     }
 
-    // Запрос к модели
+    // Запрос к модели с отключенным режимом размышлений для скорости
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: userMessage,
       config: {
         systemInstruction:
           'Отвечай кратко, по делу и на русском языке, так как ответ будет озвучен голосовым помощником Алисой. Избегай сложного форматирования, списков со звёздочками и длинных текстов (до 400 символов).',
+        thinkingConfig: {
+          thinkingBudget: 0,
+        },
       },
     });
 
@@ -47,7 +50,6 @@ app.post('/', async (req, res) => {
   } catch (error) {
     console.error('Ошибка Gemini API:', error);
 
-    // Выводим детальную причину ошибки для быстрой отладки
     const errorDetails = error?.message || String(error);
 
     return res.json({
