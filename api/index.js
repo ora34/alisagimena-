@@ -5,6 +5,7 @@ const app = express();
 app.use(express.json());
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 app.post('/', async (req, res) => {
   try {
@@ -23,16 +24,13 @@ app.post('/', async (req, res) => {
       });
     }
 
-    // Запрос к модели с отключенным режимом размышлений для скорости
+    // Запрос к актуальной быстрой модели
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: MODEL_NAME,
       contents: userMessage,
       config: {
         systemInstruction:
           'Отвечай кратко, по делу и на русском языке, так как ответ будет озвучен голосовым помощником Алисой. Избегай сложного форматирования, списков со звёздочками и длинных текстов (до 400 символов).',
-        thinkingConfig: {
-          thinkingBudget: 0,
-        },
       },
     });
 
