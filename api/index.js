@@ -1,10 +1,15 @@
-export default async function handler(req, res) {
+import express from 'express';
+
+const app = express();
+app.use(express.json());
+
+app.all('*', async (req, res) => {
   if (req.method !== 'POST') {
     return res.status(200).send('Alice Gemini Skill is running');
   }
 
   try {
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    const body = req.body;
     const command = body?.request?.command || '';
     const session = body?.session || {};
     const version = body?.version || '1.0';
@@ -74,6 +79,7 @@ export default async function handler(req, res) {
       }
     });
   } catch (error) {
+    console.error('Handler error:', error);
     return res.status(200).json({
       version: '1.0',
       session: req.body?.session || {},
@@ -83,5 +89,9 @@ export default async function handler(req, res) {
       }
     });
   }
-      }
-          
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Server listening on port ${PORT}`);
+});
