@@ -2,12 +2,12 @@
   "name": "alisagimena",
   "version": "1.0.0",
   "type": "module",
-  "main": "src/api/index.js",
+  "main": "api/index.js",
   "scripts": {
-    "start": "node src/api/index.js"
+    "start": "node api/index.js"
   },
   "dependencies": {
-    "@google/genai": "*",
-    "express": "^4.21.1"
+    "@google/genai": "^0.14.0",
+    "express": "^4.21.2"
   }
 }
