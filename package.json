@@ -7,6 +7,8 @@
     "start": "node api/index.js"
   },
   "dependencies": {
-    "express": "^4.18.2"
+    "@google/genai": "^0.1.1",
+    "express": "^4.18.2",
+    "quickchart-js": "^3.1.3"
   }
 }
