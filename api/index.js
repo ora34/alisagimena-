@@ -4,15 +4,14 @@ import { GoogleGenAI } from '@google/genai';
 const app = express();
 app.use(express.json());
 
-// Инициализация клиента (ключ автоматически берется из переменной окружения GEMINI_API_KEY)
-const ai = new GoogleGenAI();
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 app.post('/', async (req, res) => {
   try {
     const { request, session, version } = req.body;
     const userMessage = request?.original_utterance || '';
 
-    // Приветствие при первом запуске навыка (пустой запрос)
+    // Приветствие при запуске навыка
     if (!userMessage.trim()) {
       return res.json({
         version: version || '1.0',
@@ -24,20 +23,17 @@ app.post('/', async (req, res) => {
       });
     }
 
-    // Запрос к актуальной модели Gemini
+    // Запрос к модели
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: userMessage,
       config: {
         systemInstruction:
-          'Отвечай кратко, по делу и на русском языке, так как ответ будет озвучен голосовым помощником Алисой. Избегай сложного форматирования, списков со звёздочками и длинных текстов (оптимально до 300-400 символов).',
+          'Отвечай кратко, по делу и на русском языке, так как ответ будет озвучен голосовым помощником Алисой. Избегай сложного форматирования, списков со звёздочками и длинных текстов (до 400 символов).',
       },
     });
 
-    const replyText =
-      response.text || 'Не удалось получить ответ от нейросети. Попробуй спросить иначе.';
-
-    // Яндекс Диалоги ограничивают длину текста ответа (максимум 1024 символа)
+    const replyText = response.text || 'Не удалось получить ответ от нейросети.';
     const safeText = replyText.slice(0, 1000);
 
     return res.json({
@@ -49,20 +45,22 @@ app.post('/', async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Ошибка при обращении к Gemini API:', error);
+    console.error('Ошибка Gemini API:', error);
+
+    // Выводим детальную причину ошибки для быстрой отладки
+    const errorDetails = error?.message || String(error);
 
     return res.json({
       version: req.body?.version || '1.0',
       session: req.body?.session,
       response: {
-        text: 'Произошла внутренняя ошибка сервера. Проверьте настройки API-ключа или модели.',
+        text: `Ошибка сервера: ${errorDetails}`.slice(0, 1000),
         end_session: false,
       },
     });
   }
 });
 
-// Проверка работоспособности сервера при открытии ссылки в браузере
 app.get('/', (req, res) => {
   res.send('Сервер навыка Алисы работает!');
 });
