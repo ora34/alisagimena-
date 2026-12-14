@@ -1,10 +1,10 @@
 {
   "name": "alisagimena",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "main": "src/api/index.js",
   "scripts": {
-    "start": "node src/api/index.js"
+    "start": "npm install && node src/api/index.js"
   },
   "dependencies": {
     "@google/genai": "^0.14.0",
