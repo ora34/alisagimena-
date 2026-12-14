@@ -4,7 +4,7 @@ import { GoogleGenAI } from '@google/genai';
 const app = express();
 app.use(express.json());
 
-// Инициализация клиента Gemini (ключ автоматически берётся из переменной окружения GEMINI_API_KEY)
+// Клиент автоматически берёт ключ из переменной GEMINI_API_KEY в настройках Render
 const ai = new GoogleGenAI();
 
 app.post('/', async (req, res) => {
@@ -16,7 +16,7 @@ app.post('/', async (req, res) => {
 
     const userText = (request.original_utterance || request.command || '').trim();
 
-    // Приветствие при запуске навыка без команды
+    // Приветствие при первом запуске навыка
     if (session.new && !userText) {
       return res.json({
         version,
@@ -28,9 +28,9 @@ app.post('/', async (req, res) => {
       });
     }
 
-    // Запрос к модели Gemini
+    // Запрос к актуальной модели Gemini
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-2.5-flash-lite',
       contents: userText || 'Привет',
       config: {
         systemInstruction:
@@ -65,7 +65,7 @@ app.post('/', async (req, res) => {
   }
 });
 
-// Проверка работоспособности сервера при открытии ссылки в браузере
+// Проверка работы сервера при открытии ссылки в браузере
 app.get('/', (req, res) => {
   res.send('Сервер навыка Алисы запущен и работает.');
 });
