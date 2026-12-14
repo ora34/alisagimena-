@@ -1,58 +1,76 @@
 import express from 'express';
 import { GoogleGenAI } from '@google/genai';
-import QuickChart from 'quickchart-js';
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const app = express();
-
 app.use(express.json());
 
-app.post('/api', async (req, res) => {
-  const { version, session, request } = req.body || {};
+// Инициализация клиента Gemini (ключ автоматически берётся из переменной окружения GEMINI_API_KEY)
+const ai = new GoogleGenAI();
 
-  if (request?.original_utterance === 'ping') {
+app.post('/', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const request = body.request || {};
+    const session = body.session || {};
+    const version = body.version || '1.0';
+
+    const userText = (request.original_utterance || request.command || '').trim();
+
+    // Приветствие при запуске навыка без команды
+    if (session.new && !userText) {
+      return res.json({
+        version,
+        session,
+        response: {
+          text: 'Привет! Я навык на базе Gemini. Задайте любой вопрос.',
+          end_session: false,
+        },
+      });
+    }
+
+    // Запрос к модели Gemini
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: userText || 'Привет',
+      config: {
+        systemInstruction:
+          'Ты голосовой помощник в Яндекс Алисе. Отвечай кратко, по делу, без Markdown-разметки, звёздочек и длинных списков, чтобы текст удобно читался вслух. Максимум 3-4 предложения.',
+      },
+    });
+
+    const replyText =
+      response.text?.trim() || 'Не удалось получить ответ от нейросети. Попробуйте спросить иначе.';
+
+    // Ограничение длины ответа под лимиты Алисы (1024 символа)
+    const safeText = replyText.slice(0, 1020);
+
     return res.json({
       version,
       session,
-      response: { text: 'pong', end_session: false }
-    });
-  }
-
-  const userText = request?.command || request?.original_utterance || '';
-
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: userText,
-    });
-
-    res.json({
-      version,
-      session,
       response: {
-        text: response.text,
-        end_session: false
-      }
+        text: safeText,
+        end_session: false,
+      },
     });
   } catch (error) {
-    console.error('Error calling Gemini:', error);
-    res.json({
-      version,
-      session,
+    console.error('Ошибка при обработке запроса:', error);
+    return res.json({
+      version: req.body?.version || '1.0',
+      session: req.body?.session || {},
       response: {
-        text: 'Извините, произошла ошибка при обработке запроса.',
-        end_session: false
-      }
+        text: 'Произошла внутренняя ошибка сервера. Проверьте настройки API-ключа.',
+        end_session: false,
+      },
     });
   }
 });
 
-// На случай если в Яндекс Диалогах указан URL без /api
-app.post('/', async (req, res) => {
-  res.redirect(307, '/api');
+// Проверка работоспособности сервера при открытии ссылки в браузере
+app.get('/', (req, res) => {
+  res.send('Сервер навыка Алисы запущен и работает.');
 });
 
 const PORT = process.env.PORT || 10000;
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server is running on port ${PORT}`);
+app.listen(PORT, () => {
+  console.log(`Server listening on port ${PORT}`);
 });
