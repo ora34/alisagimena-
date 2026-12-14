@@ -1,97 +1,58 @@
 import express from 'express';
+import { GoogleGenAI } from '@google/genai';
+import QuickChart from 'quickchart-js';
 
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const app = express();
+
 app.use(express.json());
 
-app.all('*', async (req, res) => {
-  if (req.method !== 'POST') {
-    return res.status(200).send('Alice Gemini Skill is running');
+app.post('/api', async (req, res) => {
+  const { version, session, request } = req.body || {};
+
+  if (request?.original_utterance === 'ping') {
+    return res.json({
+      version,
+      session,
+      response: { text: 'pong', end_session: false }
+    });
   }
 
+  const userText = request?.command || request?.original_utterance || '';
+
   try {
-    const body = req.body;
-    const command = body?.request?.command || '';
-    const session = body?.session || {};
-    const version = body?.version || '1.0';
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: userText,
+    });
 
-    if (!command) {
-      return res.status(200).json({
-        version,
-        session,
-        response: {
-          text: 'Привет! Спроси меня о чём угодно.',
-          end_session: false
-        }
-      });
-    }
-
-    const geminiKey = process.env.GEMINI_API_KEY;
-    const serperKey = process.env.SERPER_API_KEY;
-    let searchContext = '';
-
-    if (serperKey) {
-      try {
-        const searchRes = await fetch('https://google.serper.dev/search', {
-          method: 'POST',
-          headers: {
-            'X-API-KEY': serperKey,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ q: command, gl: 'ru', hl: 'ru' })
-        });
-        const searchData = await searchRes.json();
-        const snippets = (searchData.organic || [])
-          .slice(0, 3)
-          .map(item => `${item.title}: ${item.snippet}`)
-          .join('\n');
-        if (snippets) {
-          searchContext = `\nСвежие данные из поиска:\n${snippets}\n`;
-        }
-      } catch (e) {
-        console.error('Serper error:', e);
-      }
-    }
-
-    const prompt = `Ты голосовой помощник Алиса. Отвечай кратко, по делу, без markdown-разметки, звёздочек и длинных списков, чтобы текст удобно читался вслух (максимум 2-3 предложения).${searchContext}\nВопрос пользователя: ${command}`;
-
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }]
-        })
-      }
-    );
-
-    const geminiData = await geminiRes.json();
-    const replyText =
-      geminiData?.candidates?.[0]?.content?.parts?.[0]?.text ||
-      'Не удалось получить ответ от нейросети.';
-
-    return res.status(200).json({
+    res.json({
       version,
       session,
       response: {
-        text: replyText.slice(0, 1024),
+        text: response.text,
         end_session: false
       }
     });
   } catch (error) {
-    console.error('Handler error:', error);
-    return res.status(200).json({
-      version: '1.0',
-      session: req.body?.session || {},
+    console.error('Error calling Gemini:', error);
+    res.json({
+      version,
+      session,
       response: {
-        text: 'Произошла ошибка при обработке запроса.',
+        text: 'Извините, произошла ошибка при обработке запроса.',
         end_session: false
       }
     });
   }
 });
 
-const PORT = process.env.PORT || 3000;
+// На случай если в Яндекс Диалогах указан URL без /api
+app.post('/', async (req, res) => {
+  res.redirect(307, '/api');
+});
+
+const PORT = process.env.PORT || 10000;
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server listening on port ${PORT}`);
+  console.log(`Server is running on port ${PORT}`);
 });
