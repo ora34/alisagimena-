@@ -4,25 +4,21 @@ import { GoogleGenAI } from '@google/genai';
 const app = express();
 app.use(express.json());
 
-// Клиент автоматически берёт ключ из переменной GEMINI_API_KEY в настройках Render
+// Инициализация клиента (ключ автоматически берется из переменной окружения GEMINI_API_KEY)
 const ai = new GoogleGenAI();
 
 app.post('/', async (req, res) => {
   try {
-    const body = req.body || {};
-    const request = body.request || {};
-    const session = body.session || {};
-    const version = body.version || '1.0';
+    const { request, session, version } = req.body;
+    const userMessage = request?.original_utterance || '';
 
-    const userText = (request.original_utterance || request.command || '').trim();
-
-    // Приветствие при первом запуске навыка
-    if (session.new && !userText) {
+    // Приветствие при первом запуске навыка (пустой запрос)
+    if (!userMessage.trim()) {
       return res.json({
-        version,
+        version: version || '1.0',
         session,
         response: {
-          text: 'Привет! Я навык на базе Gemini. Задайте любой вопрос.',
+          text: 'Привет! Я подключена к Gemini. О чём хочешь поговорить?',
           end_session: false,
         },
       });
@@ -30,22 +26,22 @@ app.post('/', async (req, res) => {
 
     // Запрос к актуальной модели Gemini
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-lite',
-      contents: userText || 'Привет',
+      model: 'gemini-2.5-flash',
+      contents: userMessage,
       config: {
         systemInstruction:
-          'Ты голосовой помощник в Яндекс Алисе. Отвечай кратко, по делу, без Markdown-разметки, звёздочек и длинных списков, чтобы текст удобно читался вслух. Максимум 3-4 предложения.',
+          'Отвечай кратко, по делу и на русском языке, так как ответ будет озвучен голосовым помощником Алисой. Избегай сложного форматирования, списков со звёздочками и длинных текстов (оптимально до 300-400 символов).',
       },
     });
 
     const replyText =
-      response.text?.trim() || 'Не удалось получить ответ от нейросети. Попробуйте спросить иначе.';
+      response.text || 'Не удалось получить ответ от нейросети. Попробуй спросить иначе.';
 
-    // Ограничение длины ответа под лимиты Алисы (1024 символа)
-    const safeText = replyText.slice(0, 1020);
+    // Яндекс Диалоги ограничивают длину текста ответа (максимум 1024 символа)
+    const safeText = replyText.slice(0, 1000);
 
     return res.json({
-      version,
+      version: version || '1.0',
       session,
       response: {
         text: safeText,
@@ -53,21 +49,22 @@ app.post('/', async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Ошибка при обработке запроса:', error);
+    console.error('Ошибка при обращении к Gemini API:', error);
+
     return res.json({
       version: req.body?.version || '1.0',
-      session: req.body?.session || {},
+      session: req.body?.session,
       response: {
-        text: 'Произошла внутренняя ошибка сервера. Проверьте настройки API-ключа.',
+        text: 'Произошла внутренняя ошибка сервера. Проверьте настройки API-ключа или модели.',
         end_session: false,
       },
     });
   }
 });
 
-// Проверка работы сервера при открытии ссылки в браузере
+// Проверка работоспособности сервера при открытии ссылки в браузере
 app.get('/', (req, res) => {
-  res.send('Сервер навыка Алисы запущен и работает.');
+  res.send('Сервер навыка Алисы работает!');
 });
 
 const PORT = process.env.PORT || 10000;
