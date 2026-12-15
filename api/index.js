@@ -10,10 +10,10 @@ const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 app.post('/', async (req, res) => {
   try {
     const { request, session, version } = req.body;
-    const userMessage = request?.original_utterance || '';
+    const userMessage = (request?.original_utterance || '').trim();
 
-    // Приветствие при запуске навыка
-    if (!userMessage.trim()) {
+    // Приветствие при первом запуске навыка или пустом сообщении
+    if (session?.new || !userMessage) {
       return res.json({
         version: version || '1.0',
         session,
@@ -24,13 +24,13 @@ app.post('/', async (req, res) => {
       });
     }
 
-    // Запрос к актуальной быстрой модели
+    // Запрос к модели
     const response = await ai.models.generateContent({
       model: MODEL_NAME,
       contents: userMessage,
       config: {
         systemInstruction:
-          'Отвечай кратко, по делу и на русском языке, так как ответ будет озвучен голосовым помощником Алисой. Избегай сложного форматирования, списков со звёздочками и длинных текстов (до 400 символов).',
+          'Отвечай кратко, по делу и на русском языке, так как ответ будет озвучен голосом.',
       },
     });
 
@@ -48,13 +48,11 @@ app.post('/', async (req, res) => {
   } catch (error) {
     console.error('Ошибка Gemini API:', error);
 
-    const errorDetails = error?.message || String(error);
-
     return res.json({
       version: req.body?.version || '1.0',
       session: req.body?.session,
       response: {
-        text: `Ошибка сервера: ${errorDetails}`.slice(0, 1000),
+        text: 'Что-то пошло не так, повтори, пожалуйста.',
         end_session: false,
       },
     });
