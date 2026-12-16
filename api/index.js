@@ -5,65 +5,120 @@ const app = express();
 app.use(express.json());
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
-app.post('/', async (req, res) => {
+// Инструкция, задающая характер и правила для голосовой колонки
+const SYSTEM_INSTRUCTION = `
+Ты — Филипп, остроумный голосовой ассистент на Яндекс Станции.
+Твой стиль: живой, харизматичный, с лёгкой иронией и дружелюбным юмором, без занудства и канцелярита.
+Правила ответа:
+1. Отвечай ёмко (обычно 1–3 предложения), потому что твой текст будет озвучиваться вслух.
+2. Не используй смайлики, звёздочки, хэштеги и сложное форматирование — колонка их не прочитает.
+3. Опирайся на историю текущего диалога, если пользователь ссылается на прошлые фразы.
+4. На серьёзные темы (здоровье, безопасность, срочные вопросы) отвечай чётко и без шуток.
+`;
+
+// Проверка работы сервера (например, для UptimeRobot)
+app.get('/', (req, res) => {
+  res.status(200).send('OK');
+});
+
+app.post('/api', async (req, res) => {
+  const { request, session, version, state } = req.body;
+  const userUtterance = request?.original_utterance || '';
+
+  // Берём историю диалога из состояния сессии Яндекса
+  let history = Array.isArray(state?.session?.history) ? state.session.history : [];
+
+  // Если это старт навыка без конкретного вопроса — приветствуем
+  if (session?.new && (!userUtterance || /^(запусти|включи|открой|поговори|чат|навык)/i.test(userUtterance.trim()))) {
+    const greeting = 'Филипп на связи. О чём поболтаем или что нужно выяснить?';
+    return res.json({
+      version,
+      response: {
+        text: greeting,
+        end_session: false,
+      },
+      session_state: {
+        history: [{ role: 'model', parts: [{ text: greeting }] }],
+      },
+    });
+  }
+
+  // Выход из навыка по команде
+  if (/^(хватит|стоп|выход|пока|до свидания|отключись)$/i.test(userUtterance.trim())) {
+    return res.json({
+      version,
+      response: {
+        text: 'Принято, ухожу в тень. Зови, если понадоблюсь!',
+        end_session: true,
+      },
+      session_state: { history: [] },
+    });
+  }
+
   try {
-    const { request, session, version } = req.body;
-    const userMessage = (request?.original_utterance || '').trim();
+    // Добавляем новый запрос пользователя в историю
+    const updatedHistory = [
+      ...history,
+      { role: 'user', parts: [{ text: userUtterance }] },
+    ];
 
-    // Приветствие при первом запуске навыка или пустом сообщении
-    if (session?.new || !userMessage) {
-      return res.json({
-        version: version || '1.0',
-        session,
-        response: {
-          text: 'Привет! Я подключена к Gemini. О чём хочешь поговорить?',
-          end_session: false,
-        },
-      });
-    }
+    // Ограничиваем историю последними 10 сообщениями (5 пар вопрос-ответ), чтобы ответы не тормозили
+    const trimmedHistory = updatedHistory.slice(-10);
 
-    // Запрос к модели
     const response = await ai.models.generateContent({
-      model: MODEL_NAME,
-      contents: userMessage,
+      model: 'gemini-3.5-flash-lite',
+      contents: trimmedHistory,
       config: {
-        systemInstruction:
-          'Отвечай кратко, по делу и на русском языке, так как ответ будет озвучен голосом.',
+        systemInstruction: SYSTEM_INSTRUCTION,
+        temperature: 0.85, // Чуть выше стандартного для более живых и остроумных формулировок
+        maxOutputTokens: 300,
       },
     });
 
-    const replyText = response.text || 'Не удалось получить ответ от нейросети.';
-    const safeText = replyText.slice(0, 1000);
+    // Убираем случайные символы разметки, чтобы синтез речи Яндекса не запинался
+    const replyText = (response.text || 'Что-то я задумался. Повтори, пожалуйста.')
+      .replace(/[*#_`~]/g, '')
+      .trim();
+
+    // Сохраняем ответ бота в историю сессии
+    const finalHistory = [
+      ...trimmedHistory,
+      { role: 'model', parts: [{ text: replyText }] },
+    ].slice(-10);
 
     return res.json({
-      version: version || '1.0',
-      session,
+      version,
       response: {
-        text: safeText,
+        text: replyText,
         end_session: false,
+      },
+      session_state: {
+        history: finalHistory,
       },
     });
   } catch (error) {
-    console.error('Ошибка Gemini API:', error);
-
+    console.error('Gemini API error:', error);
     return res.json({
-      version: req.body?.version || '1.0',
-      session: req.body?.session,
+      version,
       response: {
-        text: 'Что-то пошло не так, повтори, пожалуйста.',
+        text: 'Упс, связь с нейросетью на секунду моргнула. Спроси ещё раз.',
         end_session: false,
+      },
+      session_state: {
+        history,
       },
     });
   }
 });
 
-app.get('/', (req, res) => {
-  res.send('Сервер навыка Алисы работает!');
+// Поддержка обоих путей на случай, если в Яндекс Диалогах указан корень / или /api
+app.post('/', (req, res, next) => {
+  req.url = '/api';
+  app.handle(req, res, next);
 });
 
-const PORT = process.env.PORT || 10000;
+const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
-  console.log(`Server listening on port ${PORT}`);
+  console.log(`Server running on port ${PORT}`);
 });
